@@ -1,5 +1,11 @@
 # Barnstorm Escape: Winged Freedom
 
+[![make.fun · turkey-run-game-01](https://make.fun/badge/turkey-run-game-01.svg)](https://make.fun/bounty/turkey-run-game-01?utm_source=github&utm_medium=readme&utm_campaign=turkey-run-game-01)
+[![rank](https://make.fun/badge/turkey-run-game-01/dikokun/barnstorm-escape/rank.svg)](https://make.fun/bounty/turkey-run-game-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=turkey-run-game-01)
+[![reward](https://make.fun/badge/turkey-run-game-01/dikokun/barnstorm-escape/reward.svg)](https://make.fun/bounty/turkey-run-game-01?utm_source=github&utm_medium=readme&utm_campaign=turkey-run-game-01)
+
+Built for make.fun's [“Make the best turkey escape game” bounty](https://make.fun/bounty/turkey-run-game-01).
+
 A side-scrolling momentum-flight escape game. Barnaby the turkey has
 bolted from the Thanksgiving farm, and Farmer Jeb is coming after him
 in a coal-fired roaster cart. Dive down the rolling harvest hills to
