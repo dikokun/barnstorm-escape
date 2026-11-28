@@ -13,10 +13,12 @@ import {
 } from "./terrain.js";
 import {
   drawSky, drawBackdrop, drawEmbers, drawThermals, drawTerrain,
+  drawZoneGates, drawSteamVents,
   drawOvensAndCleavers, drawCollectibles, drawProjectiles,
   drawShockwaves, drawTurkey, drawFarmerCart, drawParticles,
   drawFloatingTexts,
 } from "./sprites.js";
+import { CampaignDirector } from "./campaign.js";
 import { drawHUD, drawPauseOverlay, drawDangerVignette, drawKnifeWarnings, drawReticle } from "./hud.js";
 import { drawTitleScreen, drawCaughtScreen, drawEscapedScreen } from "./screens.js";
 
@@ -32,6 +34,9 @@ export class BarnstormGame {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     this.state = STATE.TITLE;
+    this.campaign = new CampaignDirector();
+    this.palette = this.campaign.paletteAt(0);
+    this.zoneIndex = 0;
     this.time = 0;
     this.hitstop = 0;
     this.shakeTime = 0;
@@ -142,6 +147,9 @@ export class BarnstormGame {
 
     this.nextGenX = 680;
     this.ovens = [];
+    this.steamVents = [];
+    this.acornsCollected = 0;
+    this.runTime = 0;
     this.cleavers = [];
     this.thermals = [];
     this.collectibles = [];
@@ -388,7 +396,17 @@ export class BarnstormGame {
         const hazardX = x + 210;
         const hazardGroundY = terrainY(hazardX);
         const hazardSlope = terrainSlope(hazardX);
-        if (Math.abs(hazardSlope) < 0.24 && Math.random() < 0.58) {
+        const hazardZone = zoneIndexAt(hazardX / PIXELS_PER_METER);
+        if (this.campaign.prefersSteamVent(hazardZone) && Math.random() < 0.45) {
+          // Zone 2 ground breathes steam: a vent grate on the floor
+          this.steamVents.push({
+            x: hazardX, y: hazardGroundY,
+            cycle: Math.max(2.8, 3.6 - progress * 0.6),
+            offset: Math.random() * 3.0,
+            columnHeight: 225 + progress * 30,
+            state: "IDLE", charge: 0,
+          });
+        } else if (Math.abs(hazardSlope) < 0.24 && Math.random() < 0.58) {
           this.ovens.push({
             x: hazardX, y: hazardGroundY,
             cycle: Math.max(2.6, 3.4 - progress * 0.7),
@@ -570,8 +588,10 @@ export class BarnstormGame {
     this.updateThermals(dt);
     this.updatePursuit(dt, progress, meters, isTurbo);
     if (this.state !== STATE.PLAYING) return; // the cart may have caught him
+    this.runTime += dt;
     this.updateKnives(dt, isTurbo);
     this.updateOvens(dt, isTurbo);
+    this.updateSteamVents(dt, isTurbo);
     this.updateCleavers(isTurbo);
     this.updateCollectibles(dt, isTurbo);
 
@@ -832,6 +852,31 @@ export class BarnstormGame {
     }
   }
 
+  // Steam vents breathe on the oven cycle: idle, a hissing telegraph,
+  // then a scalding eruption column. Turbo ploughs through unharmed
+  // for points, exactly like smashing an oven.
+  updateSteamVents(dt, isTurbo) {
+    const p = this.player;
+    for (const vent of this.steamVents) {
+      if (Math.abs(vent.x - p.x) > 1600) continue;
+      const norm = ((this.time + vent.offset) % vent.cycle) / vent.cycle;
+      vent.state = norm < 0.46 ? "IDLE" : norm < 0.72 ? "TELEGRAPH" : "ERUPT";
+      vent.charge = norm < 0.46 ? 0 : norm < 0.72 ? (norm - 0.46) / 0.26 : 1;
+      if (vent.state !== "ERUPT") continue;
+      const inX = Math.abs(p.x - vent.x) < p.radius + 24;
+      const inY = p.y + p.radius > vent.y - vent.columnHeight && p.y - p.radius < vent.y;
+      if (inX && inY) {
+        if (isTurbo) {
+          vent.offset += 1.5;
+          this.score += 200;
+          this.addFloatingText("STEAM SURF! +200", vent.x, vent.y - 90, "#ffbe0b", 21);
+        } else if (p.invulnTimer <= 0 && p.dashTimer <= 0) {
+          this.damagePlayer("Scalded by a Courtyard Steam Vent!");
+        }
+      }
+    }
+  }
+
   updateCleavers(isTurbo) {
     const p = this.player;
     for (const cl of this.cleavers) {
@@ -858,6 +903,7 @@ export class BarnstormGame {
       if (Math.hypot(col.x - p.x, col.y - p.y) < pickupR) {
         col.collected = true;
         if (col.type === "ACORN") {
+          this.acornsCollected++;
           this.combo = Math.min(8, this.combo + 1);
           this.bestCombo = Math.max(this.bestCombo, this.combo);
           this.comboTimer = 3.6;
@@ -892,6 +938,8 @@ export class BarnstormGame {
     }
     const { scale, camX, camY } = this.camera();
     const viewRight = camX + this.width / scale + 120;
+    this.zoneIndex = zoneIndexAt(this.meters);
+    this.palette = this.campaign.paletteAt(this.meters);
 
     drawSky(this, ctx);
     drawBackdrop(this, ctx, camX);
@@ -902,7 +950,9 @@ export class BarnstormGame {
     ctx.translate(-camX, -camY);
     drawThermals(this, ctx, camX, viewRight);
     drawTerrain(this, ctx, camX, viewRight);
+    drawZoneGates(this, ctx, camX, viewRight);
     drawOvensAndCleavers(this, ctx, camX, viewRight);
+    drawSteamVents(this, ctx, camX, viewRight);
     drawCollectibles(this, ctx, camX, viewRight);
     drawProjectiles(this, ctx);
     drawShockwaves(this, ctx);

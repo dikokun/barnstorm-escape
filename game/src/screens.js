@@ -237,6 +237,27 @@ export function drawEscapedScreen(g, ctx) {
   ctx.restore();
 
   endStatsGrid(g, ctx, cx, cy + 68, "#52b788");
+
+  // The presidential pardon, stamped over the panel corner: gold for
+  // a flawless run, silver for one feather lost, bronze for a limp-in.
+  const medal = g.lives >= 3 ? "GOLD" : g.lives === 2 ? "SILVER" : "BRONZE";
+  const medalColor = medal === "GOLD" ? "#ffd166" : medal === "SILVER" ? "#e9ecef" : "#f4a261";
+  const mins = Math.floor(g.runTime / 60);
+  const secs = Math.floor(g.runTime % 60).toString().padStart(2, "0");
+  celText(ctx, `ACORNS ${g.acornsCollected}  •  TIME ${mins}:${secs}`, cx, cy + 152, "800 13px sans-serif", "#adb5bd", 0);
+  ctx.save();
+  ctx.translate(cx + panelW * 0.5 - 58, cy - panelH * 0.5 + 52);
+  ctx.rotate(-0.22);
+  roundRectPath(ctx, -86, -26, 172, 52, 10);
+  ctx.strokeStyle = medalColor;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  roundRectPath(ctx, -79, -19, 158, 38, 7);
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  celText(ctx, `★ ${medal} PARDON ★`, 0, 6, "900 17px sans-serif", medalColor, 0);
+  ctx.restore();
+
   const btnW = 260;
   const btnH = 54;
   const btnX = cx - btnW * 0.5;

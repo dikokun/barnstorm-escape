@@ -7,20 +7,21 @@
 
 import { INK, clamp, celText, roundRectPath } from "./utils.js";
 import { GOAL_METERS, GOAL_WORLD_X, PIXELS_PER_METER, terrainY } from "./terrain.js";
+import { ZONE_GATES, ZONE_PALETTES } from "./campaign.js";
 
 export function drawSky(g, ctx) {
-  const progress = clamp(g.player.x / GOAL_WORLD_X, 0, 1);
+  const pal = g.palette || ZONE_PALETTES[0];
   const sky = ctx.createLinearGradient(0, 0, 0, g.height * 0.85);
-  sky.addColorStop(0, "#141836");
-  sky.addColorStop(0.36, progress > 0.65 ? "#231942" : "#3b1e54");
-  sky.addColorStop(0.68, progress > 0.65 ? "#6d2e46" : "#b52b3c");
-  sky.addColorStop(0.88, "#f77f00");
-  sky.addColorStop(1, "#fcbf49");
+  sky.addColorStop(0, pal.sky[0]);
+  sky.addColorStop(0.36, pal.sky[1]);
+  sky.addColorStop(0.68, pal.sky[2]);
+  sky.addColorStop(0.88, pal.sky[3]);
+  sky.addColorStop(1, pal.sky[4]);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, g.width, g.height);
 
   for (const st of g.stars) {
-    const alpha = 0.35 + 0.55 * Math.sin(g.time * 2.5 + st.twinkle);
+    const alpha = (0.35 + 0.55 * Math.sin(g.time * 2.5 + st.twinkle)) * pal.starAlpha;
     ctx.fillStyle = `rgba(255, 248, 220, ${alpha})`;
     ctx.beginPath();
     ctx.arc(st.x * g.width, st.y * g.height, st.r, 0, Math.PI * 2);
@@ -38,15 +39,17 @@ export function drawSky(g, ctx) {
   ctx.beginPath();
   ctx.arc(moonX, moonY, moonR * 3.4, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#fff3b0";
+  ctx.fillStyle = pal.sun;
   ctx.beginPath();
   ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
   ctx.fill();
 }
 
 export function drawBackdrop(g, ctx, camX) {
+  const pal = g.palette || ZONE_PALETTES[0];
+  const zoneIdx = g.zoneIndex ?? 0;
   // Far mountain silhouettes (0.12x)
-  ctx.fillStyle = "#241738";
+  ctx.fillStyle = pal.hillFar;
   ctx.beginPath();
   ctx.moveTo(0, g.height);
   const mStep = 90;
@@ -63,7 +66,7 @@ export function drawBackdrop(g, ctx, camX) {
   // Rolling harvest hills (0.28x)
   const hStep = 60;
   const hScroll = camX * 0.28;
-  ctx.fillStyle = "#3a1c38";
+  ctx.fillStyle = pal.hillNear;
   ctx.beginPath();
   ctx.moveTo(0, g.height);
   for (let sx = -hStep; sx <= g.width + hStep; sx += hStep) {
@@ -82,10 +85,46 @@ export function drawBackdrop(g, ctx, camX) {
     const wx = idx * spacing + 220;
     const sx = wx - hScroll;
     const baseY = g.height - (Math.sin(wx * 0.0031 + 0.8) * 42 + 182);
-    if (Math.abs(idx) % 2 === 0) {
+    if (zoneIdx === 1) {
+      // Oven courtyard: brick chimney stacks breathing smoke
       ctx.save();
       ctx.translate(sx, baseY);
-      ctx.fillStyle = "#5c1a28";
+      ctx.fillStyle = pal.barn;
+      ctx.fillRect(-16, -92, 32, 92);
+      ctx.fillStyle = pal.barnDark;
+      ctx.fillRect(-21, -100, 42, 12);
+      ctx.fillStyle = "#ffd166";
+      ctx.fillRect(-8, -58, 16, 20);
+      for (let s = 0; s < 3; s++) {
+        const puffT = (g.time * 0.24 + s / 3 + (Math.abs(idx) % 5) * 0.13) % 1;
+        const px = Math.sin(puffT * 5 + idx) * 12 + puffT * 26;
+        const py = -108 - puffT * 62;
+        ctx.fillStyle = `rgba(230, 225, 220, ${0.34 * (1 - puffT)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, 8 + puffT * 17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (zoneIdx === 2) {
+      // Orchard ridge: tall pine pairs closing in on the sanctuary
+      ctx.save();
+      ctx.translate(sx, baseY);
+      for (const [ox, th] of [[-26, 118], [24, 92]]) {
+        ctx.fillStyle = pal.pine;
+        ctx.beginPath();
+        ctx.moveTo(ox, -th);
+        ctx.lineTo(ox - th * 0.3, 4);
+        ctx.lineTo(ox + th * 0.3, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#3d2c17";
+        ctx.fillRect(ox - 3, 0, 6, 12);
+      }
+      ctx.restore();
+    } else if (Math.abs(idx) % 2 === 0) {
+      ctx.save();
+      ctx.translate(sx, baseY);
+      ctx.fillStyle = pal.barn;
       ctx.fillRect(-34, -44, 68, 44);
       ctx.beginPath();
       ctx.moveTo(-40, -44);
@@ -93,7 +132,7 @@ export function drawBackdrop(g, ctx, camX) {
       ctx.lineTo(40, -44);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#451524";
+      ctx.fillStyle = pal.barnDark;
       roundRectPath(ctx, 36, -68, 22, 68, 10);
       ctx.fill();
       ctx.fillStyle = "#ffd166";
@@ -132,7 +171,7 @@ export function drawBackdrop(g, ctx, camX) {
   const treeSpacing = 145;
   const tFirst = Math.floor(pScroll / treeSpacing) - 1;
   const tLast = Math.ceil((pScroll + g.width) / treeSpacing) + 1;
-  ctx.fillStyle = "#261429";
+  ctx.fillStyle = pal.pine;
   for (let idx = tFirst; idx <= tLast; idx++) {
     const wx = idx * treeSpacing;
     const sx = wx - pScroll;
@@ -186,10 +225,11 @@ export function drawTerrain(g, ctx, camX, viewRight) {
   const rightX = Math.ceil(viewRight + 40);
   const step = 16;
 
+  const pal = g.palette || ZONE_PALETTES[0];
   const earth = ctx.createLinearGradient(0, 440, 0, 860);
-  earth.addColorStop(0, "#5c2c16");
-  earth.addColorStop(0.45, "#3b1b12");
-  earth.addColorStop(1, "#1c0d0e");
+  earth.addColorStop(0, pal.earth[0]);
+  earth.addColorStop(0.45, pal.earth[1]);
+  earth.addColorStop(1, pal.earth[2]);
   ctx.fillStyle = earth;
   ctx.beginPath();
   ctx.moveTo(leftX, 920);
@@ -211,8 +251,8 @@ export function drawTerrain(g, ctx, camX, viewRight) {
     }
     ctx.stroke();
   };
-  crust("#e07a22", 18, 6);
-  crust("#fcbf49", 7, 1);
+  crust(pal.crust, 18, 6);
+  crust(pal.crustHi, 7, 1);
   crust(INK, 3.5, 0);
 
   // Wooden mileposts every 250 m
@@ -264,6 +304,112 @@ export function drawTerrain(g, ctx, camX, viewRight) {
     ctx.fill();
     ctx.stroke();
     celText(ctx, "SANCTUARY!", 0, -192, "900 15px sans-serif", "#1b4332", 0);
+    ctx.restore();
+  }
+}
+
+// Zone gates: timber arches at the 500 m and 1,000 m boundaries with
+// a painted banner naming the zone ahead — the campaign's progress
+// made visible in the world, not just in the HUD.
+export function drawZoneGates(g, ctx, camX, viewRight) {
+  for (const gate of ZONE_GATES) {
+    const gx = gate.atMeters * PIXELS_PER_METER;
+    if (gx + 190 < camX || gx - 190 > viewRight) continue;
+    const gy = terrainY(gx);
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    for (const px of [-120, 120]) {
+      ctx.fillStyle = "#6f4518";
+      ctx.fillRect(px - 11, -308, 22, 308);
+      ctx.strokeRect(px - 11, -308, 22, 308);
+      ctx.fillStyle = "#582f0e";
+      ctx.fillRect(px - 15, -318, 30, 16);
+      ctx.strokeRect(px - 15, -318, 30, 16);
+    }
+    ctx.fillStyle = "#7f4f24";
+    ctx.fillRect(-148, -308, 296, 20);
+    ctx.strokeRect(-148, -308, 296, 20);
+    // Banner plank hanging from the beam
+    roundRectPath(ctx, -138, -286, 276, 56, 10);
+    ctx.fillStyle = "#fcbf49";
+    ctx.fill();
+    ctx.stroke();
+    // Pennant string strung under the plank, clear of the lettering
+    const pennantColors = ["#e63946", "#f77f00", "#80ed99", "#ffd166"];
+    for (let i = 0; i < 7; i++) {
+      const px = -108 + i * 36;
+      const sag = Math.sin((i / 6) * Math.PI) * 10;
+      ctx.fillStyle = pennantColors[i % pennantColors.length];
+      ctx.beginPath();
+      ctx.moveTo(px, -228 + sag);
+      ctx.lineTo(px + 24, -228 + sag);
+      ctx.lineTo(px + 12, -207 + sag);
+      ctx.closePath();
+      ctx.fill();
+    }
+    celText(ctx, gate.sub, 0, -262, "900 12px sans-serif", "#7f4f24", 0);
+    celText(ctx, gate.banner, 0, -240, "900 17px sans-serif", "#1c0d0e", 0);
+    ctx.restore();
+  }
+}
+
+// Steam vents (Zone 2): iron grates in the courtyard floor that hiss
+// a telegraph, then erupt a scalding column. Drawn from the vent's
+// state machine in game.js — IDLE grate, TELEGRAPH wisps and glow,
+// ERUPT a full boiling column.
+export function drawSteamVents(g, ctx, camX, viewRight) {
+  for (const vent of g.steamVents || []) {
+    if (vent.x + 90 < camX || vent.x - 90 > viewRight) continue;
+    const gy = terrainY(vent.x);
+    ctx.save();
+    ctx.translate(vent.x, gy);
+    if (vent.state === "ERUPT") {
+      const grad = ctx.createLinearGradient(0, 0, 0, -vent.columnHeight);
+      grad.addColorStop(0, "rgba(245, 245, 240, 0.85)");
+      grad.addColorStop(0.6, "rgba(230, 228, 222, 0.45)");
+      grad.addColorStop(1, "rgba(230, 228, 222, 0)");
+      ctx.fillStyle = grad;
+      const wob = Math.sin(g.time * 31) * 5;
+      ctx.beginPath();
+      ctx.moveTo(-24, 0);
+      ctx.quadraticCurveTo(-30 + wob, -vent.columnHeight * 0.55, -13 + wob, -vent.columnHeight);
+      ctx.lineTo(13 + wob, -vent.columnHeight);
+      ctx.quadraticCurveTo(30 + wob, -vent.columnHeight * 0.55, 24, 0);
+      ctx.closePath();
+      ctx.fill();
+      for (let s = 0; s < 3; s++) {
+        const puffT = (g.time * 0.9 + s / 3 + vent.offset * 0.17) % 1;
+        ctx.fillStyle = `rgba(245, 245, 240, ${0.5 * (1 - puffT)})`;
+        ctx.beginPath();
+        ctx.arc(wob + Math.sin(puffT * 6 + vent.offset) * 10, -vent.columnHeight - puffT * 36, 12 + puffT * 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (vent.state === "TELEGRAPH") {
+      ctx.fillStyle = `rgba(255, 120, 60, ${0.14 + vent.charge * 0.3})`;
+      ctx.fillRect(-22, -60, 44, 58);
+      ctx.strokeStyle = "rgba(245, 245, 240, 0.75)";
+      ctx.lineWidth = 2.5;
+      for (let s = -1; s <= 1; s++) {
+        ctx.beginPath();
+        for (let dy = 0; dy <= 44; dy += 11) {
+          const waveX = s * 11 + Math.sin(dy * 0.16 - g.time * 9) * 5;
+          if (dy === 0) ctx.moveTo(waveX, -6 - dy);
+          else ctx.lineTo(waveX, -6 - dy);
+        }
+        ctx.stroke();
+      }
+    }
+    // The grate itself
+    roundRectPath(ctx, -30, -14, 60, 16, 5);
+    ctx.fillStyle = "#2b2d42";
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = vent.state === "ERUPT" ? "#ffbe0b" : "#9aa0a6";
+    for (let s = -2; s <= 2; s++) ctx.fillRect(s * 10 - 2, -11, 4, 9);
     ctx.restore();
   }
 }
@@ -485,7 +631,7 @@ export function drawTurkey(g, ctx) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.pitchAngle);
-  ctx.scale(p.squashX, p.squashY);
+  ctx.scale(p.squashX * 1.22, p.squashY * 1.22);
 
   if (isTurbo) {
     const aura = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
